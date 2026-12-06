@@ -52,18 +52,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          prev=$(gh run list --workflow sync.yml --limit 1 --json databaseId -q '.[0].databaseId' || true)
-          gh workflow run sync.yml --ref main
+          repo="$GITHUB_REPOSITORY"
+          prev=$(gh run list --repo "$repo" --workflow sync.yml --limit 1 --json databaseId -q '.[0].databaseId' || true)
+          gh workflow run sync.yml --repo "$repo" --ref main
           cur=""
           for i in $(seq 1 60); do
             sleep 5
-            cur=$(gh run list --workflow sync.yml --limit 1 --json databaseId -q '.[0].databaseId')
-            [ "$cur" != "$prev" ] && break
+            cur=$(gh run list --repo "$repo" --workflow sync.yml --limit 1 --json databaseId -q '.[0].databaseId')
+            if [ -n "$cur" ] && [ "$cur" != "$prev" ]; then break; fi
+            cur=""
           done
-          gh run watch "$cur" --exit-status --interval 10
+          if [ -z "$cur" ]; then echo "sync workflow did not start"; exit 1; fi
+          gh run watch "$cur" --repo "$repo" --exit-status --interval 10
 
       - name: Deploy to EdgeOne Pages
         if: steps.merge.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run pages-eo.yml --ref main
+        run: gh workflow run pages-eo.yml --repo "$GITHUB_REPOSITORY" --ref main
